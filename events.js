@@ -1,0 +1,136 @@
+// Random and scheduled events. Each choice can carry a hint (h) shown to the player.
+let pendingEvent = null;
+const addAppr = x => { S.tmp.appr += x; };
+const grp = (k, x) => { if (k in S.gT) S.gT[k] += x; };
+const relc = (k, x) => { if (k in S.rel) S.rel[k] = clamp(S.rel[k] + x * (k === 'CHN' || k === 'USA' ? 1 : 1) * (x > 0 ? minEff('dfa') : 1), -100, 100); };
+const wpick = (arr, wf) => { const w = arr.map(wf); let x = Math.random() * sum(w); if (sum(w) <= 0) return null; for (let i = 0; i < arr.length; i++) { x -= w[i]; if (x <= 0) return arr[i]; } return arr[arr.length - 1]; };
+const STORMS = ['Amihan', 'Bagwis', 'Dalisay', 'Halimaw', 'Kidlat', 'Lunod', 'Habagat', 'Sigwa', 'Unos', 'Bulusan', 'Marilag', 'Tala'];
+const inSeason = () => S.date.m >= 6 && S.date.m <= 12;
+
+function disaster(r, sevMul, key) {
+  const sev = rnd(.6, 1.4) * DIFF[S.diff].sev * sevMul;
+  const dmg = clamp(sev * (1 - (S.idx.drr + r.resB) / 200), .1, 2);
+  r.pov += 2 * dmg; r.unrest += 10 * dmg; r.dis = 3;
+  S.tmp.growth -= dmg * (.3 + r.gdpS * 4);
+  return dmg;
+}
+function reliefChoices(r, dmg, label) {
+  return [
+    { t: 'Full national response', h: `−${fm(.3 * dmg)}, region approval ↑`, f: () => { spend(.3 * dmg); r.boost += 9; r.pov -= dmg; addAppr(1); news(`Massive relief operation launched in ${r.n}.`, 'gov'); } },
+    { t: 'Standard relief package', h: `−${fm(.1 * dmg)}`, f: () => { spend(.1 * dmg); r.boost += 2; } },
+    { t: 'Leave it to local officials', h: 'No cost, region angry', f: () => { r.boost -= 7; r.gov.rel -= 10; news(`Residents of ${r.n} complain of slow national aid after the ${label}.`, 'bad'); follow('evacvideo', ri(10, 25), { r: r.id }); } }
+  ];
+}
+
+const EVENTS = [
+  { id: 'typhoon', w: () => (C().regions.some(r => r.risk.t) ? (inSeason() ? 3.2 : .3) : 0), prep: () => { const r = wpick(S.regions, x => x.risk.t || 0); if (!r) return null; return { r, nm: pick(STORMS), dmg: disaster(r, 1) }; },
+    title: c => `Typhoon ${c.nm} hits ${c.r.n}`, text: c => `${pick([`Typhoon ${c.nm} made landfall in ${c.r.n}.`, `Typhoon ${c.nm} crossed ${c.r.n} overnight with winds of ${ri(150, 210)} km/h.`, `Rivers burst their banks as Typhoon ${c.nm} dumped a month of rain on ${c.r.n} in two days.`])} Damage is ${c.dmg > 1 ? 'severe' : c.dmg > .6 ? 'heavy' : 'moderate'}: flooded towns, crops lost, thousands in evacuation centers. Disaster preparedness ${(S.idx.drr + c.r.resB).toFixed(0)}/100 reduced the toll.`,
+    ch: c => reliefChoices(c.r, c.dmg, 'typhoon') },
+  { id: 'supertyphoon', w: () => (inSeason() && C().regions.some(r => r.risk.t > 1) ? .35 : 0), prep: () => { const r = wpick(S.regions, x => (x.risk.t || 0) ** 2); return { r, nm: pick(STORMS), dmg: disaster(r, 2.2) }; },
+    title: c => `Super typhoon ${c.nm} devastates ${c.r.n}`, text: c => `One of the strongest storms in recorded history tore through ${c.r.n}. Storm surges wiped out coastal villages. The whole world is watching how your government responds.`,
+    ch: c => [...reliefChoices(c.r, c.dmg, 'super typhoon').slice(0, 2), { t: 'Ask for international aid', h: 'Relations ↑, looks weak to some', f: () => { S.cash += .4; c.r.boost += 5; ['USA', 'JPN', 'EU', 'AUS'].forEach(k => relc(k, 3)); grp('military', -2); news('Foreign governments pledge aid to typhoon victims.', 'good'); } }] },
+  { id: 'quake', w: () => .5, prep: () => { const r = wpick(S.regions, x => x.risk.q || 0); if (!r) return null; return { r, mag: rnd(6.3, 7.6).toFixed(1), dmg: disaster(r, 1.1) }; },
+    title: c => `Magnitude ${c.mag} earthquake in ${c.r.n}`, text: c => pick([`A strong earthquake struck ${c.r.n}. Buildings collapsed and roads and bridges are damaged.`, `The ground shook for almost a minute in ${c.r.n}. Old churches cracked, landslides cut off mountain towns and a school building collapsed.`, `An offshore quake near ${c.r.n} triggered a small tsunami warning. Coastal villages evacuated in the dark.`]), ch: c => reliefChoices(c.r, c.dmg, 'earthquake') },
+  { id: 'volcano', w: () => .3, prep: () => { const r = wpick(S.regions, x => x.risk.v || 0); if (!r) return null; return { r, dmg: disaster(r, .8) }; },
+    title: c => `Volcano erupts in ${c.r.n}`, text: c => `A volcano in ${c.r.n} erupted, blanketing farms in ash. Tens of thousands must be evacuated.`,
+    ch: c => [{ t: 'Forced evacuation, fully funded', h: `−${fm(.15)}`, f: () => { spend(.15); c.r.boost += 6; } }, { t: 'Voluntary evacuation', h: 'Risk of casualties', f: () => { if (Math.random() < .4) { addAppr(-4); c.r.boost -= 8; news(`Dozens killed by the eruption in ${c.r.n}; critics blame the slow evacuation.`, 'bad'); } } }] },
+  { id: 'flood', w: () => (S.date.m >= 7 && S.date.m <= 9 ? 1.2 : 0), prep: () => ({ r: S.regions[0], ct: S.cities[0] }),
+    title: c => `Monsoon floods paralyze ${c.ct.n}`, text: c => `Days of monsoon rain left ${c.ct.n} under water. Commuters are stranded and businesses shut. People ask why flood-control money never seems to work.`,
+    ch: c => [{ t: 'Fund a flood-control master plan', h: `−${fm(.5)}, long-term fix`, f: () => { spend(.5); c.r.resB += 15; c.r.boost += 4; } },
+      { t: 'Audit past flood-control projects', h: '−10 PC, corruption ↓, allies upset', f: () => { S.pc -= 10; S.corrBase -= 3; S.parties.forEach(p => p.pork && (p.rel -= 10)); addAppr(2); } },
+      { t: 'Blame the city government', h: 'Mayor relation ↓', f: () => { c.ct.mayor.rel -= 25; } }] },
+  { id: 'drought', w: () => (S.date.m <= 5 ? .5 : 0), prep: () => ({}), title: () => 'El Niño drought hits farms', text: () => 'Months without rain have dried up rice fields. Food prices are climbing and farmers are losing their harvest.',
+    ch: () => [{ t: 'Cash aid and seeds for farmers', h: `−${fm(.35)}, farmers ↑`, f: () => { spend(.35); grp('farmers', 10); S.tmp.infl += .4; } },
+      { t: 'Import food to cap prices', h: 'Inflation ↓, farmers ↓', f: () => { grp('farmers', -10); S.tmp.infl -= .2; } },
+      { t: 'Cloud seeding and wait', h: 'Inflation ↑', f: () => { S.tmp.infl += 1; grp('farmers', -5); } }] },
+  { id: 'rice', w: () => .6, prep: () => ({}), title: () => 'Rice prices spike', text: () => 'The price of rice has jumped 20% in a month. Families are complaining and the opposition calls it a failure of your agriculture policy.',
+    ch: () => [{ t: 'Sell subsidized rice in markets', h: `−${fm(.25)}`, f: () => { spend(.25); S.tmp.infl -= .5; addAppr(2); } },
+      { t: 'Impose a price ceiling', h: 'Business and farmers ↓', f: () => { S.tmp.infl -= .6; grp('business', -6); grp('farmers', -8); } },
+      { t: 'Crack down on hoarders', h: '−8 PC, chance of success', f: () => { S.pc -= 8; if (Math.random() < .5) { S.tmp.infl -= .6; addAppr(3); news('Raids on warehouses uncover tons of hoarded rice.', 'good'); } else news('Raids on rice hoarders came up empty.', 'bad'); } }] },
+  { id: 'oil', w: () => .5, prep: () => ({}), title: () => 'Global oil price shock', text: () => 'Conflict abroad has sent oil prices soaring. Fuel, transport fares and electricity are all rising.',
+    ch: () => [{ t: 'Fuel subsidies for drivers and farmers', h: `−${fm(.4)}`, f: () => { spend(.4); S.tmp.infl += .8; grp('labor', 4); } },
+      { t: 'Do nothing; let the market adjust', h: 'Inflation ↑↑', f: () => { S.tmp.infl += 2; S.tmp.growth -= .4; } },
+      { t: 'Push energy diversification', h: `−${fm(.2)}, slower relief`, f: () => { spend(.2); S.tmp.infl += 1.4; S.projGr += .02; } }] },
+  { id: 'strike', w: () => (S.laws.includes('transport') ? 1.2 : .3), prep: () => ({}), title: () => 'Transport strike', text: () => 'Jeepney and bus drivers have launched a nationwide strike against the phase-out of old vehicles and rising fuel costs. Commuters are stranded.',
+    ch: () => [{ t: 'Give drivers loans for new units', h: `−${fm(.15)}`, f: () => { spend(.15); grp('labor', 6); } },
+      { t: 'Delay the deadline by a year', h: 'Labor ↑, business ↓', f: () => { grp('labor', 4); grp('business', -3); } },
+      { t: 'Hold firm', h: 'Unrest ↑', f: () => { S.regions.forEach(r => r.unrest += 5); grp('labor', -8); follow('strike2', ri(40, 80), {}); } }] },
+  { id: 'minscandal', w: () => (POSTS.some(p => S.cabinet[p.id]?.integ <= 4) ? 1.3 : 0), prep: () => { const p = POSTS.filter(p => S.cabinet[p.id]?.integ <= 4); if (!p.length) return null; const post = pick(p); return { post, m: S.cabinet[post.id] }; },
+    title: c => `Scandal: ${c.post.n} Secretary accused of graft`, text: c => `Leaked documents suggest Secretary ${c.m.n} took kickbacks from contractors. The story leads every newscast.`,
+    ch: c => [{ t: 'Fire the secretary immediately', h: 'Scandal ↓, post filled by a deputy', f: () => { S.cabinet[c.post.id] = minister(null, true); addAppr(2); party(c.m.p)?.id !== 'you' && party(c.m.p) && (party(c.m.p).rel -= 8); } },
+      { t: 'Order an independent probe', h: '−10 PC', f: () => { S.pc -= 10; S.scandal += 6; } },
+      { t: 'Defend your appointee', h: 'Scandal ↑↑, loyalty ↑', f: () => { S.scandal += 18; c.m.loy = Math.min(10, c.m.loy + 2); addAppr(-4); follow('minscandal2', ri(60, 120), { post: c.post.id, n: c.m.n }); } }] },
+  { id: 'ghost', w: () => (S.regions.some(r => r.proj.length) && S.idx.corr > 45 ? 1 : 0), prep: () => { const r = pick(S.regions.filter(r => r.proj.length)); return { r }; },
+    title: c => `"Ghost project" exposed in ${c.r.n}`, text: c => `Journalists found that part of a public works project in ${c.r.n} exists only on paper. Funds were released, but nothing was built.`,
+    ch: c => [{ t: 'Charge everyone involved', h: '−12 PC, corruption ↓', f: () => { S.pc -= 12; S.corrBase -= 2; c.r.gov.rel -= 15; addAppr(2); } },
+      { t: 'Quietly rebuild it', h: `−${fm(.1)}`, f: () => { spend(.1); } },
+      { t: 'Dismiss it as fake news', h: 'Scandal ↑', f: () => { S.scandal += 12; grp('youth', -5); } }] },
+  { id: 'senate', w: () => (S.chambers.length > 1 && coalSeats('senate') < chamberSize('senate') / 2 ? 1 : .2), prep: () => ({}), title: () => 'Senate hearing targets your administration', text: () => 'Opposition senators have opened televised hearings into alleged overpricing in government purchases. Your officials are being summoned.',
+    ch: () => [{ t: 'Cooperate fully', h: 'Scandal ↑ a little, trust ↑', f: () => { S.scandal += 4; S.corrBase -= 1; } },
+      { t: 'Invoke executive privilege', h: 'Scandal ↑, Senate relations ↓', f: () => { S.scandal += 10; S.parties.filter(p => !p.coal).forEach(p => p.rel -= 8); } },
+      { t: 'Counter-attack in the media', h: '−8 PC', f: () => { S.pc -= 8; S.scandal += 2; addAppr(1); } }] },
+  { id: 'seaincident', w: () => (S.sea ? S.sea.t / 35 : 0), prep: () => ({}), title: () => `Coast guard ship hit with water cannon in the ${S.sea.n}`, text: () => `A foreign coast guard vessel fired water cannon at your resupply boat near a disputed shoal. Video of the incident has gone viral.`,
+    ch: () => [{ t: 'File a strong diplomatic protest', h: 'Approval ↑, rival relations ↓', f: () => { addAppr(2); relc(S.sea.rival, -6); S.sea.t += 3; } },
+      { t: 'Hold joint patrols with allies', h: 'Presence ↑, tension ↑', f: () => { S.sea.b += 4; S.sea.t += 8; relc('USA', 4); relc('JPN', 3); relc(S.sea.rival, -10); } },
+      { t: 'Settle it quietly through talks', h: 'Tension ↓, nationalists angry', f: () => { S.sea.t -= 8; relc(S.sea.rival, 5); addAppr(-3); grp('military', -5); } }] },
+  { id: 'standoff', w: () => (S.sea && S.sea.t > 80 ? 1.5 : 0), prep: () => ({}), title: () => 'Naval standoff at a disputed reef', text: () => `Warships from both sides are facing off in the ${S.sea.n}. A single mistake could spark a shooting war.`,
+    ch: () => [{ t: 'Stand firm', h: 'Navy strength decides', f: () => { if (Math.random() < S.mil.navy / 100 + .2) { S.sea.p += 8; addAppr(5); news('The other side backed down at the reef.', 'good'); } else { S.sea.p -= 10; addAppr(-5); S.tmp.growth -= .5; news('Your ships were forced to withdraw from the reef.', 'bad'); } S.sea.t -= 15; } },
+      { t: 'Call for mediation by ASEAN', h: 'Tension ↓', f: () => { S.sea.t -= 20; ['IDN', 'VNM', 'MYS', 'SGP', 'THA', 'PHL'].forEach(k => relc(k, 2)); } },
+      { t: 'Withdraw to avoid war', h: 'Presence ↓↓', f: () => { S.sea.p -= 15; S.sea.t -= 25; addAppr(-6); grp('military', -10); } }] },
+  { id: 'loanoffer', w: () => .45, prep: () => ({ who: Math.random() < .5 ? 'CHN' : 'JPN' }), title: c => `${PARTNERS[c.who].n} offers to fund a railway`, text: c => `${PARTNERS[c.who].n} offers a ${fm(2.5)} loan to build a long-distance railway. ${c.who === 'CHN' ? 'Critics worry about the loan terms and security.' : 'The interest rate is low, but it takes years to start.'}`,
+    ch: c => [{ t: 'Accept the loan', h: `Debt +${fm(2.5)}, growth ↑`, f: () => { S.debt += 2.5; S.projGr += .12; relc(c.who, 10); if (c.who === 'CHN') { relc('USA', -4); grp('military', -3); } follow('loan2', ri(300, 420), { who: c.who }); } }, { t: 'Decline politely', h: '', f: () => { relc(c.who, -3); } }] },
+  { id: 'ofw', w: () => (C().remit > .5 ? .6 : 0), prep: () => ({}), title: () => 'Overseas workers trapped by conflict in the Middle East', text: () => 'Fighting has broken out where thousands of your citizens work. Their families are begging the government to bring them home.',
+    ch: () => [{ t: 'Charter planes for mass repatriation', h: `−${fm(.15)}, OFW families ↑`, f: () => { spend(.15); grp('ofw', 15); addAppr(3); } },
+      { t: 'Evacuate only those who ask', h: '', f: () => { spend(.03); grp('ofw', -4); } },
+      { t: 'Ban deployment to the region', h: 'Remittances ↓', f: () => { grp('ofw', -8); S.tmp.growth -= .3; } }] },
+  { id: 'kidnap', w: () => (S.regions.some(r => r.ins.ext > 10) ? .9 : 0), prep: () => ({ r: wpick(S.regions, x => x.ins.ext || 0) }), title: c => `Tourists kidnapped in ${c.r.n}`, text: c => `${C().ins.ext || 'Militants'} seized a group of tourists in ${c.r.n} and demand ransom.`,
+    ch: c => [{ t: 'Launch a rescue operation', h: 'Army strength decides', f: () => { if (Math.random() < .3 + S.mil.army / 120) { addAppr(5); c.r.ins.ext = Math.max(0, c.r.ins.ext - 6); news('Soldiers rescued all hostages.', 'good'); } else { addAppr(-6); news('Hostages were killed in a failed rescue attempt.', 'bad'); } } },
+      { t: 'Negotiate quietly', h: 'Militants grow stronger', f: () => { c.r.ins.ext += 5; follow('ransom', ri(50, 120), { r: c.r.id }); } }] },
+  { id: 'ceasefire', w: () => (S.regions.some(r => insSum(r) > 15) ? .5 : 0), prep: () => { const r = wpick(S.regions, x => insSum(x)); const k = pick(Object.keys(r.ins).filter(k => r.ins[k] > 0)); return k && !S.talks[k] ? { r, k } : null; },
+    title: c => `${C().ins[c.k]} offer a ceasefire`, text: c => `Through church and community leaders, ${C().ins[c.k]} say they are ready to talk.`,
+    ch: c => [{ t: 'Open formal peace talks', h: 'Military ↓ a bit', f: () => { S.talks[c.k] = { p: 15, ops: 0 }; grp('military', -4); news(`Peace talks open with ${C().ins[c.k]}.`, 'gov'); follow('spoiler', ri(60, 130), { k: c.k, r: c.r.id }); } }, { t: 'Reject: no talks with rebels', h: 'Military ↑', f: () => { grp('military', 5); } }] },
+  { id: 'dengue', w: () => (S.date.m >= 6 && S.date.m <= 10 ? .6 : .1), prep: () => ({}), title: () => 'Dengue outbreak declared', text: () => `Hospitals are overflowing with dengue patients. Health system readiness is ${S.idx.health.toFixed(0)}/100.`,
+    ch: () => [{ t: 'Emergency health funding', h: `−${fm(.12)}`, f: () => { spend(.12); addAppr(1); } }, { t: 'Rely on existing hospitals', h: 'Depends on health index', f: () => { if (S.idx.health < 55) { addAppr(-4); news('Dengue deaths rise as hospitals run out of beds.', 'bad'); } } }] },
+  { id: 'pandemic', w: () => .08, prep: () => ({}), title: () => 'A new virus is spreading fast', text: () => 'A highly contagious respiratory virus has reached your country. Experts warn of a major wave within weeks.',
+    ch: () => [{ t: 'Strict lockdown', h: 'Lives saved, economy ↓↓', f: () => { S.tmp.growth -= 6; grp('business', -15); addAppr(2); } },
+      { t: 'Targeted lockdowns and testing', h: `−${fm(.6)}`, f: () => { spend(.6); S.tmp.growth -= 2; if (S.idx.health < 50) addAppr(-3); } },
+      { t: 'Keep the economy open', h: 'Risky', f: () => { S.tmp.growth -= .8; addAppr(S.idx.health > 60 ? 0 : -9); grp('church', -4); } }] },
+  { id: 'protest', w: () => (S.idx.corr > 55 || S.approval < 40 ? .8 : .1), prep: () => ({}), title: () => 'Thousands march against corruption', text: () => 'Students, workers and church groups are marching in the capital, demanding accountability from your government.',
+    ch: () => [{ t: 'Meet protest leaders', h: '−6 PC, unrest ↓', f: () => { S.pc -= 6; S.regions[0].unrest -= 10; grp('youth', 6); } },
+      { t: 'Disperse the crowds', h: 'Unrest ↑ later, press ↓', f: () => { S.regions[0].unrest += 12; S.idx.press -= 3; grp('youth', -10); follow('activist', ri(20, 45), {}); } },
+      { t: 'Ignore them', h: '', f: () => { S.regions[0].unrest += 5; } }] },
+  { id: 'bankrun', w: () => .2, prep: () => ({}), title: () => 'Bank run at a mid-sized bank', text: () => 'Depositors are lining up to withdraw savings after rumors that a major rural bank is insolvent.',
+    ch: () => [{ t: 'Bail out the bank', h: `−${fm(.4)}`, f: () => { spend(.4); grp('business', 5); S.scandal += 3; } }, { t: 'Let it fail; insure small deposits', h: 'Growth ↓', f: () => { S.tmp.growth -= .6; spend(.08); } }] },
+  { id: 'blackout', w: () => (S.idx.infra < 50 ? .6 : .15), prep: () => ({}), title: () => 'Rotating blackouts across the main grid', text: () => 'Plant outages and record demand mean hours-long blackouts. Factories are shutting down.',
+    ch: () => [{ t: 'Buy emergency power', h: `−${fm(.2)}`, f: () => { spend(.2); } }, { t: 'Blame the private grid operator', h: 'Business ↓', f: () => { grp('business', -6); S.tmp.growth -= .3; addAppr(1); } }] },
+  { id: 'viral', w: () => .5, prep: () => ({}), title: () => 'Your speech goes viral', text: () => 'A clip of you speaking off the cuff to farmers is the most-shared video in the country this week.',
+    ch: () => [{ t: 'Enjoy the moment', h: 'Approval ↑', f: () => { addAppr(4); } }, { t: 'Turn it into a campaign for your bills', h: '+10 PC', f: () => { S.pc += 10; addAppr(1); } }] },
+  { id: 'remit', w: () => (C().remit > .5 ? .4 : .1), prep: () => ({}), title: () => 'Record remittances from overseas workers', text: () => 'Money sent home by overseas workers hit a new record, boosting household spending.', ch: () => [{ t: 'Great news', h: 'Growth ↑', f: () => { S.tmp.growth += .6; grp('ofw', 3); } }] },
+  { id: 'credit', w: () => (debtPct() > 75 || debtPct() < 45 ? .5 : 0), prep: () => ({ up: debtPct() < 45 && balancePct() > -3 }), title: c => `Credit rating ${c.up ? 'upgraded' : 'outlook cut'}`, text: c => (c.up ? 'International agencies upgraded your credit rating, citing disciplined finances.' : `Agencies warn that debt at ${debtPct().toFixed(0)}% of GDP is becoming a risk.`),
+    ch: c => [{ t: 'Noted', f: () => { S.tmp.growth += c.up ? .4 : -.4; grp('business', c.up ? 5 : -5); } }] },
+  { id: 'bpo', w: () => .4, prep: () => ({ opts: S.regions.slice().sort((a, b) => b.dev - a.dev).slice(1, 4) }), title: () => 'Global tech firm wants a new service hub', text: () => 'A multinational wants to open a center with 20,000 jobs. They have shortlisted three regions.',
+    ch: c => c.opts.map(r => ({ t: r.n, h: `Development ${r.dev.toFixed(0)}`, f: () => { r.devB += 4; r.boost += 6; S.tmp.growth += .2; news(`New tech hub announced in ${r.n}.`, 'good'); follow('bpo2', ri(160, 220), { r: r.id }); } })) },
+  { id: 'defiant', w: () => (S.regions.some(r => r.gov.rel < -30) ? .7 : 0), prep: () => ({ r: pick(S.regions.filter(r => r.gov.rel < -30)) }), title: c => `Governor of ${c.r.n} defies national policy`, text: c => `Governor ${c.r.gov.n} says the region will not follow your programs and accuses you of neglect.`,
+    ch: c => [{ t: 'Withhold discretionary funds', h: 'Governor weaker, region upset', f: () => { c.r.gov.rel -= 15; c.r.boost -= 4; } }, { t: 'Negotiate: fund a local project', h: `−${fm(.1)}`, f: () => { spend(.1); c.r.gov.rel += 30; } }, { t: 'Order an investigation', h: '−10 PC', f: () => { S.pc -= 10; if (c.r.gov.corr > 50) { news(`Governor ${c.r.gov.n} suspended for graft.`, 'gov'); c.r.gov = official(c.r.mus, 10); } else { c.r.gov.rel -= 20; addAppr(-1); } } }] },
+  { id: 'coupr', w: () => (S.mil.loyalty < 45 ? .7 : 0), prep: () => ({}), title: () => 'Rumors of discontent in the military', text: () => 'Intelligence reports that a group of officers is unhappy with pay and leadership.',
+    ch: () => [{ t: 'Raise soldiers\' pay', h: `−${fm(.3)}, loyalty ↑`, f: () => { spend(.3); S.loyB += 12; } }, { t: 'Reshuffle the generals', h: '−10 PC', f: () => { S.pc -= 10; S.loyB += 6; } }, { t: 'Ignore it', h: '', f: () => { S.loyB -= 4; } }] },
+  { id: 'coup', w: () => 0, prep: () => ({}), title: () => 'Coup attempt!', text: () => `Rebel soldiers have seized a military camp and TV stations, calling for you to step down. Military loyalty is only ${S.mil.loyalty.toFixed(0)}.`,
+    ch: () => [{ t: 'Order loyal troops to crush it', h: 'Depends on loyalty', f: () => { if (Math.random() < .35 + S.mil.loyalty / 100) { S.flags.coup = 1; S.loyB += 15; addAppr(5); news('The coup attempt collapsed. Rebel officers surrendered.', 'good'); } else endGame('coup', 'The military removed you from power in a coup.'); } },
+      { t: 'Call the people to the streets', h: 'Depends on approval', f: () => { if (Math.random() < .2 + S.approval / 80) { S.flags.coup = 1; addAppr(8); news('Crowds protected the palace; the coup failed.', 'good'); } else endGame('coup', 'The coup succeeded as crowds failed to defend you.'); } },
+      { t: 'Negotiate concessions', h: 'Survive, but weaker', f: () => { S.alloc.def += 4; S.pc = Math.max(0, S.pc - 40); S.loyB += 10; addAppr(-6); } }] },
+  { id: 'peoplepower', w: () => 0, prep: () => ({}), title: () => 'People Power: millions on the streets', text: () => 'Huge crowds have filled the main avenues of the capital for days, demanding your resignation.',
+    ch: () => [{ t: 'Resign with dignity', h: 'Game over', f: () => endGame('people', 'You resigned after mass protests.') },
+      { t: 'Sack the cabinet and promise reforms', h: '−50 PC', f: () => { S.pc = Math.max(0, S.pc - 50); POSTS.forEach(p => S.cabinet[p.id] = minister(null, true)); addAppr(10); S.regions[0].unrest -= 30; S.lowMonths = 0; } },
+      { t: 'Order the military to clear the streets', h: 'Very risky', f: () => { if (S.mil.loyalty > 65 && Math.random() < .5) { S.regions[0].unrest -= 40; S.idx.press -= 15; addAppr(-10); relc('USA', -15); relc('EU', -20); S.lowMonths = 0; } else endGame('people', 'The military refused to fire on the crowds. You were forced to flee the palace.'); } }] },
+  { id: 'default', w: () => 0, prep: () => ({}), title: () => 'Debt crisis', text: () => `Debt has reached ${debtPct().toFixed(0)}% of GDP. Lenders refuse to roll over bonds. The country is close to default.`,
+    ch: () => [{ t: 'Accept an IMF program', h: 'Austerity, credibility ↑', f: () => { S.cash += S.gdp * .03; S.debt += S.gdp * .03; S.spend *= .88; addAppr(-8); grp('labor', -10); } }, { t: 'Default and restructure', h: 'Debt ↓, economy crashes', f: () => { S.debt *= .7; S.tmp.growth -= 6; S.tmp.infl += 8; addAppr(-12); } }] },
+  { id: 'church', w: () => (S.laws.some(l => ['divorce', 'sogie', 'deathpen'].includes(l)) && S.groups.church < 45 ? .5 : 0), prep: () => ({}), title: () => 'Bishops issue a pastoral letter against your policies', text: () => 'A letter read at every Sunday mass criticizes your government\'s laws as against the faith.',
+    ch: () => [{ t: 'Meet with the bishops', h: 'Church ↑', f: () => { grp('church', 8); grp('youth', -2); } }, { t: 'Defend the separation of church and state', h: 'Youth ↑, church ↓', f: () => { grp('church', -6); grp('youth', 5); } }] },
+  { id: 'wage', w: () => 0, prep: () => ({}), title: () => 'Labor Day: unions demand a wage hike', text: () => 'On Labor Day, unions march demanding higher minimum wages to cope with prices.',
+    ch: () => [{ t: 'Order regional wage boards to raise wages', h: 'Labor ↑, business ↓', f: () => { grp('labor', 10); grp('business', -8); S.tmp.infl += .3; } }, { t: 'Offer tax relief for workers instead', h: `−${fm(.2)}`, f: () => { spend(.2); grp('labor', 5); } }, { t: 'Refuse', h: 'Labor ↓', f: () => { grp('labor', -8); grp('business', 3); } }] },
+  { id: 'indep', w: () => 0, prep: () => ({}), title: () => 'Independence Day address', text: () => 'The nation waits for your Independence Day speech. What will be its theme?',
+    ch: () => [{ t: 'Sovereignty and the seas', h: 'Military ↑', f: () => { grp('military', 5); addAppr(1); if (S.sea) relc(S.sea.rival, -3); } }, { t: 'Jobs and the economy', h: 'Business ↑', f: () => { grp('business', 4); addAppr(1); } }, { t: 'Unity and peace', h: 'Regions ↑', f: () => { S.regions.forEach(r => r.boost += 2); } }] },
+  { id: 'xmas', w: () => 0, prep: () => ({}), title: () => 'Christmas season', text: () => 'The holidays are near. Government workers and poor families are hoping for help.',
+    ch: () => [{ t: 'Give a holiday bonus to state workers', h: `−${fm(.25)}`, f: () => { spend(.25); addAppr(2); grp('labor', 4); } }, { t: 'Holiday food packs for poor families', h: `−${fm(.15)}`, f: () => { spend(.15); S.regions.forEach(r => r.pov > 15 && (r.boost += 3)); } }, { t: 'Keep the budget tight', h: '', f: () => { } }] }
+];
+

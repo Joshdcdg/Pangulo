@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a6f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pangulo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Pangulo: Nation Builder</title>
+<meta name="claude:search" content="Pangulo is a free real-time political strategy game where you lead the Philippines, region by region, or Indonesia, Vietnam, Malaysia or Thailand. You set taxes and the budget, appoint a cabinet, pass bills through Congress, change the constitution, manage governors, fight insurgencies, handle typhoons and run diplomacy on a clickable map. It is a country-leader simulator in the style of president games, with no ads or purchases.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="start" class="start">
+  <div class="start-in">
+    <div class="brand">
+      <svg class="sun" viewBox="-50 -50 100 100" aria-hidden="true"><g class="rays"></g><circle r="17" fill="#f5c518"/></svg>
+      <div><h1>Pangulo</h1><p class="sub">Lead a nation, region by region. Free to play: no ads, no energy, no purchases.</p></div>
+    </div>
+    <div class="setup">
+      <section>
+        <h2>Choose your country</h2>
+        <div id="countries" class="countries"></div>
+      </section>
+      <section class="form">
+        <h2>Your administration</h2>
+        <label>Your name<input id="f-name" maxlength="32" value="Maria Elena Santiago"></label>
+        <label>Party name<input id="f-party" maxlength="40" value="Bagong Bayan Party"></label>
+        <div class="field"><span>Ideology</span><div class="seg" id="f-ide"><button data-v="-1">Left</button><button data-v="0" class="on">Centre</button><button data-v="1">Right</button></div></div>
+        <label>Home region<select id="f-home"></select></label>
+        <div class="field"><span>Mode</span><div class="seg" id="f-mode"><button data-v="career" class="on">Career</button><button data-v="sandbox">Sandbox</button><button data-v="scenario">Scenario</button></div></div>
+        <p class="hint" id="mode-hint"></p>
+        <label id="scen-wrap" hidden>Scenario goal<select id="f-scen"></select></label>
+        <div class="field"><span>Difficulty</span><div class="seg" id="f-diff"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div></div>
+        <button class="big" id="go">Take the oath of office</button>
+        <div id="saves"></div>
+        <div id="install" class="install" hidden></div>
+      </section>
+    </div>
+    <p class="fine">All politicians and parties are fictional. Map data from Natural Earth (public domain). Fonts: Archivo and Source Sans 3 (SIL Open Font License).</p>
+  </div>
+</div>
+
+<div id="game" hidden>
+  <header class="top">
+    <div class="who"><svg class="sun sm" viewBox="-50 -50 100 100" aria-hidden="true"><g class="rays"></g><circle r="17" fill="#f5c518"/></svg><div><b id="t-country"></b><span id="t-leader"></span></div></div>
+    <div class="clock"><span id="t-date"></span>
+      <div class="speeds" role="group" aria-label="Game speed">
+        <button data-sp="0" title="Pause (space)" aria-label="Pause"><svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12"/><rect x="9.5" y="2" width="3.5" height="12"/></svg></button>
+        <button data-sp="1" title="Normal speed (1)" aria-label="Normal speed"><svg viewBox="0 0 16 16"><path d="M4 2l9 6-9 6z"/></svg></button>
+        <button data-sp="2" title="Fast (2)" aria-label="Fast"><svg viewBox="0 0 16 16"><path d="M1 2l7 6-7 6zM8 2l7 6-7 6z"/></svg></button>
+        <button data-sp="3" title="Fastest (3)" aria-label="Fastest"><svg viewBox="0 0 18 16"><path d="M0 2l6 6-6 6zM6 2l6 6-6 6zM12 2l6 6-6 6z"/></svg></button>
+      </div>
+    </div>
+    <div class="stats" id="t-stats"></div>
+    <button class="menu" id="menu-btn">Menu</button>
+  </header>
+  <main class="main">
+    <section class="mapwrap">
+      <div class="overlays" id="overlays"></div>
+      <svg id="map" role="img" aria-label="Map of regions"></svg>
+      <div class="legend" id="legend"></div>
+      <div class="ticker" id="ticker" aria-live="polite"></div>
+      <div class="tip" id="tip" hidden></div>
+    </section>
+    <aside class="panel">
+      <nav class="tabs" id="tabs"></nav>
+      <div id="pane" class="pane"></div>
+    </aside>
+  </main>
+</div>
+<div id="modal" class="modal" hidden><div class="card" id="modal-card" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" aria-live="polite"></div>
+<script src="maps.js"></script>
+<script src="prov.js"></script>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="events.js"></script>
+<script src="events2.js"></script>
+<script src="ui.js"></script>
+<script src="features.js"></script>
+<script src="features2.js"></script>
+<script src="pwa.js"></script>
+</body>
+</html>
