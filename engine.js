@@ -101,7 +101,7 @@ function newGame(o) {
   S.approval = natAppr();
   migrate();
   pushHist();
-  news(`${o.name} takes office as ${sysInfo().title} of the ${c.n === 'Philippines' ? 'Philippines' : c.n}.`, 'gov');
+  news(`${o.name} takes office as ${sysInfo().title} of ${c.n === 'Philippines' ? 'the Philippines' : c.n}.`, 'gov');
 }
 
 function migrate() {
@@ -301,7 +301,7 @@ function monthTick() {
   const remit = c.remit * ((S.rel.GULF - 45) * .006 + ((S.groups.ofw ?? 50) - 50) * .004);
   const avgUn = sum(S.regions.map(r => r.unrest * r.pop)) / S.pop;
   const g = c.pot + (S.idx.infra - c.idx.infra) * .05 + (S.idx.edu - c.idx.edu) * .03 + (S.idx.health - c.idx.health) * .01
-    - (revPct() - S.rev0) * .25 + (spendPct() - c.spend) * .12 + inv + deals * .15 + remit + S.mods.growth + S.projGr
+    - (revPct() - S.rev0) * .25 + (spendPct() - c.spend) * .12 + inv + (1 - .85 ** deals) * 1.1 + remit + S.mods.growth + S.projGr
     - Math.max(0, avgUn - 25) * .03 - (S.idx.corr - c.idx.corr) * .03 - Math.max(0, debtPct() - 90) * .05
     + (minEff('trade') - 1) * 1 + S.tmp.growth + rnd(-.4, .4) * D.vol;
   S.growth += (g - S.growth) * .25;
