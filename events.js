@@ -56,7 +56,7 @@ const EVENTS = [
       { t: 'Delay the deadline by a year', h: 'Labor ↑, business ↓', f: () => { grp('labor', 4); grp('business', -3); } },
       { t: 'Hold firm', h: 'Unrest ↑', f: () => { S.regions.forEach(r => r.unrest += 5); grp('labor', -8); follow('strike2', ri(40, 80), {}); } }] },
   { id: 'minscandal', w: () => (POSTS.some(p => S.cabinet[p.id]?.integ <= 4) ? 1.3 : 0), prep: () => { const p = POSTS.filter(p => S.cabinet[p.id]?.integ <= 4); if (!p.length) return null; const post = pick(p); return { post, m: S.cabinet[post.id] }; },
-    title: c => `Scandal: ${c.post.n} Secretary accused of graft`, text: c => `Leaked documents suggest Secretary ${c.m.n} took kickbacks from contractors. The story leads every newscast.`,
+    title: c => `Scandal: ${c.post.id === 'es' ? c.post.n : c.post.n + ' Secretary'} accused of graft`, text: c => `Leaked documents suggest Secretary ${c.m.n} took kickbacks from contractors. The story leads every newscast.`,
     ch: c => [{ t: 'Fire the secretary immediately', h: 'Scandal ↓, post filled by a deputy', f: () => { S.cabinet[c.post.id] = minister(null, true); addAppr(2); party(c.m.p)?.id !== 'you' && party(c.m.p) && (party(c.m.p).rel -= 8); } },
       { t: 'Order an independent probe', h: '−10 PC', f: () => { S.pc -= 10; S.scandal += 6; } },
       { t: 'Defend your appointee', h: 'Scandal ↑↑, loyalty ↑', f: () => { S.scandal += 18; c.m.loy = Math.min(10, c.m.loy + 2); addAppr(-4); follow('minscandal2', ri(60, 120), { post: c.post.id, n: c.m.n }); } }] },
