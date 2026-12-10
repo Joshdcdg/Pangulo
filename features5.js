@@ -276,7 +276,7 @@ function intelMonthly() {
     I.heat *= .3; S.scandal += 15; addAppr(-2); seeds().push({ k: 'spy', d: S.day });
     addCase('wiretap', 'Illegal surveillance case', 'A whistleblower reveals your agency spied on opposition politicians and journalists.', 'rights');
     showModal({ ev: 1, title: 'Spying scandal', text: 'A whistleblower leaks files showing the intelligence agency wiretapped opposition leaders and journalists.', choices: [
-      { t: `Fire the director, ${I.n}`, h: 'Scandal eases; agency weaker for a while', f: () => { I.n = personName(); I.comp = ri(3, 7); I.pts = 0; S.scandal -= 6; } },
+      { t: `Fire the director, ${I.n}`, h: 'Scandal eases; agency weaker for a while', f: () => { I.n = personName(); I.t = 0; I.comp = ri(3, 7); I.pts = 0; S.scandal -= 6; } },
       { t: 'Deny everything', h: 'Risky', f: () => { S.scandal += Math.random() < .5 ? 8 : -4; } }] });
   }
 }
@@ -308,17 +308,33 @@ ACT.intel = k => {
 };
 ACT.covert = k => {
   const I = S.intel;
-  if (k === 'tap') { if (I.pts < 15) return toast('Not enough capacity.'); I.pts -= 15; I.heat += 8; if (S.opp) S.opp.pop -= 4; news('Embarrassing details about the opposition leak to the press.', 'gov'); }
-  if (k === 'plant') { if (I.pts < 10) return toast('Not enough capacity.'); I.pts -= 10; I.heat += 4; S.med.out.forEach(o => o.st += 4); }
+  if (k === 'tap') { if (I.pts < 15) return toast('Not enough capacity.'); I.pts -= 15; I.heat += 8 * SPYTYPES[I.t || 0][2]; if (S.opp) S.opp.pop -= 4; news('Embarrassing details about the opposition leak to the press.', 'gov'); }
+  if (k === 'plant') { if (I.pts < 10) return toast('Not enough capacity.'); I.pts -= 10; I.heat += 4 * SPYTYPES[I.t || 0][2]; S.med.out.forEach(o => o.st += 4); }
 };
 ACT.intlvl = x => { S.intel.lvl = +x; };
+// director types: [label, competence range, leak multiplier, description]
+const SPYTYPES = [
+  ['Career intelligence officer', [7, 9], 1, 'Most reliable reports; by the book'],
+  ['Political loyalist', [3, 6], .6, 'Covers up leaks, but reports are shaky and critics cry foul'],
+  ['Retired general', [5, 7], 1, 'Calms the barracks; good on coup plots']];
+ACT.intappoint = () => {
+  const I = S.intel;
+  showModal({ title: 'Appoint an intelligence director', html: `<p>Replacing ${esc(I.n)} costs 10 political capital and resets the agency's capacity by half while the new director settles in.</p>`,
+    choices: SPYTYPES.map(([t, c, , d], i) => { const nm = personName(); return { t: `${nm} · ${t}`, h: d, f: () => {
+      if (!needPC(10)) return; I.n = nm; I.t = i; I.comp = ri(c[0], c[1]); I.pts *= .5;
+      if (i === 1) { S.scandal += 2; grp('youth', -2); }
+      if (i === 2) { S.loyB = (S.loyB || 0) + 5; grp('military', 3); }
+      news(`${I.n} named intelligence director (${t.toLowerCase()}).`, 'gov'); tl(`New intelligence director: ${I.n}`, 'gov');
+    } }; }).concat([{ t: 'Keep the current director' }]) });
+};
 function intelHTML() {
   const I = S.intel;
-  return sec('intel', 'Intelligence agency', `<p class="mut" style="font-size:14px">Director <b>${esc(I.n)}</b> (competence ${I.comp}). Reports cost capacity, which rebuilds each month. Covert operations work, but if they leak you face a scandal and a court case.</p>
+  return sec('intel', 'Intelligence agency', `<p class="mut" style="font-size:14px">Director <b>${esc(I.n)}</b> · ${SPYTYPES[I.t || 0][0].toLowerCase()} · competence ${I.comp}. Reports cost capacity, which rebuilds each month. Covert operations work, but if they leak you face a scandal and a court case.</p>
     <div class="field"><span>Budget</span><div class="seg">${['Minimal', 'Normal', 'Expanded'].map((n, i) => `<button data-a="intlvl" data-x="${i}" class="${I.lvl === i ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div class="bar2"><span>Capacity</span>${meter(I.pts, 'g')}<span>${I.pts.toFixed(0)}</span></div>
     <h3>Ask for a report</h3><div class="btns">${Object.entries(REPORTS).map(([k, R]) => `<button class="btn" data-a="intel" data-x="${k}" ${I.pts < R[1] ? 'disabled' : ''}>${R[0]} · ${R[1]}</button>`).join('')}</div>
     <h3>Covert operations</h3><div class="btns"><button class="btn" data-a="covert" data-x="tap" ${I.pts < 15 ? 'disabled' : ''}>Wiretap the opposition · 15</button><button class="btn" data-a="covert" data-x="plant" ${I.pts < 10 ? 'disabled' : ''}>Plant friendly stories · 10</button></div>
+    <div class="btns"><button class="btn" data-a="intappoint" ${S.pc < 10 ? 'disabled' : ''}>Replace the director · 10 PC</button></div>
     ${I.heat > 6 ? `<p class="bad" style="font-size:14px">Leak risk is rising (${I.heat.toFixed(0)}).</p>` : ''}`, `capacity ${I.pts.toFixed(0)}`);
 }
 

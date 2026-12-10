@@ -60,11 +60,11 @@ ACT.cbpush = x => {
 };
 ACT.cbappoint = () => {
   showModal({ title: 'Appoint a central bank governor', html: `<p>Replacing ${esc(S.cbk.n)} costs 15 political capital. Markets watch how independent your pick is.</p>`,
-    choices: CBTYPES.map(([t, ind, d], i) => ({ t: `${personName()} · ${t}`, h: d, f: () => {
-      if (!needPC(15)) return; const k = S.cbk; k.n = personName(); k.t = i; k.ind = ind + ri(-1, 1);
+    choices: CBTYPES.map(([t, ind, d], i) => { const nm = personName(); return { t: `${nm} · ${t}`, h: d, f: () => {
+      if (!needPC(15)) return; const k = S.cbk; k.n = nm; k.t = i; k.ind = ind + ri(-1, 1);
       k.fx *= 1 + (ind - 5) * .006; if (ind <= 3) { grp('business', -4); S.scandal += 2; }
       news(`${k.n} named central bank governor (${t.toLowerCase()}).`, 'econ'); tl(`New central bank governor: ${k.n}`, 'econ');
-    } })).concat([{ t: 'Keep the current governor' }]) });
+    } }; }).concat([{ t: 'Keep the current governor' }]) });
 };
 function cbHTML() {
   const k = S.cbk, dep = (k.fx6[0] - k.fx) / k.fx6[0] * 100;
